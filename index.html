@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="ko">
 <head>
@@ -154,10 +155,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   let activeCategory='전체';
   let currentId=null;
   let shuffle=false;
-
-  // repeat: 0=반복 없음, 1=전체 반복, 2=한 곡 반복
   let repeat=0;
-
   let toastTimer;
   let objectUrl=null;
 
@@ -207,10 +205,15 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   function loadCats(){
     try{
       const c=JSON.parse(localStorage.getItem('minimal_music_categories')||'["전체"]');
-      categories=Array.isArray(c)?['전체',...c.filter(x=>x!=='전체')]:['전체'];
+      categories=Array.isArray(c)&&c.length
+        ?[...new Set(c.filter(x=>typeof x==='string'&&x.trim()))]
+        :['전체'];
     }catch{
       categories=['전체'];
     }
+
+    if(!categories.length)categories=['전체'];
+    if(!categories.includes(activeCategory))activeCategory=categories[0];
   }
 
   function showToast(msg){
@@ -239,7 +242,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   }
 
   function filtered(){
-    let arr=activeCategory==='전체'
+    let arr=activeCategory===categories[0]
       ?tracks
       :tracks.filter(t=>(t.categories||[]).includes(activeCategory));
 
@@ -295,7 +298,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
         </div>
         <div class="track-actions">
           <button class="small-btn" data-cats="${esc(t.id)}" aria-label="목록 분류">☷</button>
-          <button class="small-btn" data-more="${esc(t.id)}" aria-label="삭제">⋮</button>
+          <button class="small-btn" data-more="${esc(t.id)}" aria-label="곡 메뉴">⋮</button>
         </div>
       </article>
     `).join('');
@@ -327,7 +330,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     $('playBtn').textContent=audio.paused?'▶':'Ⅱ';
 
     $('shuffleBtn').classList.toggle('on',shuffle);
-
     $('repeatBtn').classList.toggle('on',repeat!==0);
 
     if(repeat===0){
@@ -355,14 +357,13 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     let skipped=0;
 
     for(const file of list){
-      // 같은 이름과 용량의 파일이 이미 있는지 확인
       const existing=tracks.find(t=>
         t.name===file.name &&
         (t.size??t.blob?.size)===file.size
       );
 
       if(existing){
-        if(activeCategory!=='전체'){
+        if(activeCategory!==categories[0]){
           existing.categories=existing.categories||[];
 
           if(!existing.categories.includes(activeCategory)){
@@ -389,7 +390,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
         lastModified:file.lastModified,
         type:file.type,
         blob:file,
-        categories:activeCategory==='전체'?[]:[activeCategory],
+        categories:activeCategory===categories[0]?[]:[activeCategory],
         added:Date.now()
       };
 
@@ -500,7 +501,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     if(repeat===1){
       playTrack(q[0].id);
     }
-    // 반복 없음이면 마지막 곡에서 정지
   }
 
   function addCategory(){
@@ -540,7 +540,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     openDialog(`
       <div class="dialog-title">목록 분류</div>
       ${
-        categories.filter(c=>c!=='전체').map(c=>`
+        categories.filter((c,i)=>i!==0).map(c=>`
           <label class="checkrow">
             <input type="checkbox" value="${esc(c)}" ${selected.has(c)?'checked':''}>
             ${esc(c)}
@@ -567,12 +567,14 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     };
   }
 
+  // 곡 이름 변경 및 음악 메뉴
   function trackMenu(id){
     const t=tracks.find(x=>x.id===id);
     if(!t)return;
 
     openDialog(`
       <div class="dialog-title">${esc(t.title)}</div>
+      <button class="action" style="width:100%;margin:4px 0" id="renameTrack">곡 이름 변경</button>
       <button class="action" style="width:100%;margin:4px 0" id="classify">목록 분류</button>
       <button class="action" style="width:100%;margin:4px 0" id="remove">음악 삭제</button>
       <div class="dialog-actions">
@@ -582,6 +584,37 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
     $('cancel').onclick=closeDialog;
     $('classify').onclick=()=>editTrackCategories(id);
+
+    $('renameTrack').onclick=()=>{
+      openDialog(`
+        <div class="dialog-title">곡 이름 변경</div>
+        <input id="trackRenameInput" type="text" maxlength="100" value="${esc(t.title)}">
+        <div class="dialog-actions">
+          <button class="action" id="cancel">취소</button>
+          <button class="action primary" id="save">저장</button>
+        </div>
+      `);
+
+      $('cancel').onclick=()=>trackMenu(id);
+
+      $('save').onclick=async()=>{
+        const newTitle=$('trackRenameInput').value.trim();
+
+        if(!newTitle){
+          showToast('곡 이름을 입력해 주세요.');
+          return;
+        }
+
+        t.title=newTitle;
+        await dbPut(t);
+
+        closeDialog();
+        render();
+        showToast('곡 이름을 변경했어요.');
+      };
+
+      $('trackRenameInput').focus();
+    };
 
     $('remove').onclick=async()=>{
       if(currentId===id){
@@ -616,17 +649,26 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     const newName=$('renameInput').value.trim();
 
     if(!newName)return showToast('새 목록 이름을 입력해 주세요.');
-    if(newName==='전체')return showToast('전체 목록 이름은 변경할 수 없어요.');
+
+    if(newName===oldName){
+      manageCategories();
+      return;
+    }
+
     if(categories.includes(newName))return showToast('이미 있는 목록 이름이에요.');
 
     const index=categories.indexOf(oldName);
-    if(index<1)return;
+    if(index<0)return;
 
     categories[index]=newName;
 
-    for(const t of tracks){
-      t.categories=(t.categories||[]).map(c=>c===oldName?newName:c);
-      await dbPut(t);
+    // 첫 번째 탭은 전체 음악 표시 기능이므로
+    // 곡별 분류 정보는 변경하지 않음
+    if(index!==0){
+      for(const t of tracks){
+        t.categories=(t.categories||[]).map(c=>c===oldName?newName:c);
+        await dbPut(t);
+      }
     }
 
     if(activeCategory===oldName)activeCategory=newName;
@@ -675,7 +717,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
         await dbPut(t);
       }
 
-      if(activeCategory===name)activeCategory='전체';
+      if(activeCategory===name)activeCategory=categories[0];
 
       saveCats();
       manageCategories();
@@ -689,14 +731,14 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     openDialog(`
       <div class="dialog-title">목록 관리</div>
       <div style="font-size:12px;color:#999;margin-bottom:12px">
-        전체 목록은 변경할 수 없어요.
+        첫 번째 탭은 전체 음악을 표시하며 위치는 고정돼요.
       </div>
       ${categories.map((name,i)=>`
         <div class="category-row">
           <span class="category-name">${esc(name)}</span>
           ${
             i===0
-            ? '<span style="font-size:12px;color:#aaa">고정</span>'
+            ? '<button data-rename="${esc(name)}">이름</button><span style="font-size:12px;color:#aaa">고정</span>'
             : `
               <button data-up="${esc(name)}" ${i===1?'disabled':''}>↑</button>
               <button data-down="${esc(name)}" ${i===categories.length-1?'disabled':''}>↓</button>
@@ -841,7 +883,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   audio.onplay=renderNow;
   audio.onpause=renderNow;
 
-  // 곡이 끝났을 때 반복 모드에 따라 처리
   audio.onended=()=>{
     playNextAfterEnd();
   };
@@ -861,12 +902,13 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
 })();
 </script>
+
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./service-worker.js');
   });
 }
-</script>  
+</script>
 </body>
 </html>
