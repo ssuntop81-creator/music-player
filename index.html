@@ -1,0 +1,865 @@
+
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>뮤직 플레이어</title>
+<style>
+:root{color-scheme:light;--ink:#171717;--muted:#8b8b8b;--line:#ededed;--soft:#f5f5f5}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid #777;outline-offset:2px}
+.app{max-width:760px;margin:0 auto;min-height:100dvh;padding-bottom:150px}
+.top{position:sticky;top:0;z-index:5;background:#fff;padding:16px 18px 0;border-bottom:1px solid var(--line)}
+.toolbar{height:42px;display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:#333}
+.icon-btn:active,.small-btn:active{background:var(--soft)}
+.search-wrap{padding:5px 0 13px}
+.search{width:100%;height:42px;border:0;border-radius:10px;background:#f5f5f5;padding:0 14px;font-size:14px;outline:none}
+.tabs{display:flex;gap:24px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;padding:0 2px}
+.tabs::-webkit-scrollbar{display:none}
+.tab{position:relative;padding:13px 0 14px;color:#888;font-size:14px;flex:none}
+.tab.active{color:#111;font-weight:650}
+.tab.active:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#171717;border-radius:2px}
+.tab-add{font-size:22px;color:#777;padding:8px 3px 13px;flex:none}
+.content{padding:12px 18px 20px}
+.list-head{height:40px;display:flex;align-items:center;justify-content:space-between;color:#777;font-size:12px}
+.count{font-variant-numeric:tabular-nums}
+.track{display:flex;align-items:center;gap:12px;min-height:66px;border-bottom:1px solid #f1f1f1}
+.track.playing .track-title{color:#111;font-weight:700}
+.cover{width:44px;height:44px;border-radius:7px;background:#f1f1f1;display:grid;place-items:center;flex:none;color:#aaa}
+.cover svg{width:21px;height:21px}
+.track-main{min-width:0;flex:1;padding:10px 0;cursor:pointer}
+.track-title{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track-sub{font-size:12px;color:#999;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.track-actions{display:flex;align-items:center;gap:2px}
+.small-btn{width:36px;height:40px;border-radius:50%;font-size:19px;color:#777;display:grid;place-items:center}
+.empty{padding:70px 15px;text-align:center;color:#aaa;font-size:13px;line-height:1.8}
+.empty button{display:block;margin:16px auto 0;background:#171717;color:white;border-radius:22px;padding:10px 20px;font-size:13px}
+.player{position:fixed;z-index:8;bottom:0;left:0;right:0;background:rgba(255,255,255,.97);border-top:1px solid var(--line);padding:10px max(18px,calc((100vw - 724px)/2)) calc(10px + env(safe-area-inset-bottom))}
+.now{display:flex;align-items:center;gap:11px;min-width:0}
+.now .cover{width:42px;height:42px}
+.now-info{min-width:0;flex:1}
+.now-title{font-size:13px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now-sub{font-size:11px;color:#999;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-buttons{display:flex;align-items:center;justify-content:center;gap:22px;margin:8px 0 2px}
+.player-buttons button{font-size:22px;color:#333;min-width:34px;height:36px}
+.player-buttons .play{width:42px;height:42px;border-radius:50%;background:#171717;color:#fff;font-size:18px}
+.player-buttons button.on{color:#111;font-weight:800}
+.progress-row{display:flex;align-items:center;gap:9px;font-size:10px;color:#999;font-variant-numeric:tabular-nums}
+input[type=range]{appearance:none;height:3px;background:#e5e5e5;border-radius:5px;outline:none;flex:1}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:10px;height:10px;border-radius:50%;background:#222}
+input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radius:50%;background:#222}
+.dialog-back{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:20;display:none;align-items:flex-end;justify-content:center}
+.dialog-back.show{display:flex}
+.dialog{width:min(100%,520px);background:#fff;border-radius:18px 18px 0 0;padding:20px 20px calc(22px + env(safe-area-inset-bottom));max-height:80dvh;overflow:auto}
+.dialog-title{font-size:15px;font-weight:700;margin-bottom:15px}
+.dialog input[type=text]{width:100%;height:44px;border:1px solid #ddd;border-radius:9px;padding:0 12px;font-size:14px}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.action{padding:10px 17px;border-radius:22px;background:#f2f2f2;font-size:13px}
+.action.primary{background:#171717;color:#fff}
+.action.danger{background:#fff0f0;color:#c33}
+.checkrow{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #f1f1f1;font-size:14px}
+.checkrow input{accent-color:#222;width:17px;height:17px}
+.category-row{display:flex;align-items:center;gap:6px;padding:10px 0;border-bottom:1px solid #f1f1f1}
+.category-name{flex:1;font-size:14px}
+.category-row button{background:#f3f3f3;border-radius:8px;padding:7px 10px;font-size:12px}
+.category-row button:disabled{opacity:.3;cursor:default}
+.toast{position:fixed;z-index:30;bottom:150px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 15px;border-radius:22px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}
+.toast.show{opacity:1}
+.hidden{display:none!important}
+@media(min-width:700px){
+.top{padding-left:22px;padding-right:22px}
+.content{padding-left:22px;padding-right:22px}
+.player{padding-left:max(22px,calc((100vw - 716px)/2));padding-right:max(22px,calc((100vw - 716px)/2))}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="toolbar">
+      <button class="icon-btn" id="manageCategories" aria-label="목록 관리">☷</button>
+      <button class="icon-btn" id="searchToggle" aria-label="검색">⌕</button>
+      <button class="icon-btn" id="addMusic" aria-label="음악 추가">＋</button>
+      <input id="fileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple class="hidden">
+    </div>
+    <div class="search-wrap hidden" id="searchWrap">
+      <input id="searchInput" class="search" type="search" placeholder="곡 또는 아티스트 검색">
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </header>
+
+  <main class="content">
+    <div class="list-head">
+      <span id="listLabel">전체</span>
+      <span class="count" id="trackCount">0곡</span>
+    </div>
+    <section id="trackList"></section>
+  </main>
+</div>
+
+<footer class="player">
+  <div class="now">
+    <div class="cover" id="nowCover">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M9 18V5l12-2v13"/>
+        <circle cx="6" cy="18" r="3"/>
+        <circle cx="18" cy="16" r="3"/>
+      </svg>
+    </div>
+    <div class="now-info">
+      <div class="now-title" id="nowTitle">재생할 음악을 선택하세요</div>
+      <div class="now-sub" id="nowArtist"></div>
+    </div>
+    <button class="small-btn" id="playerMore" aria-label="분류">···</button>
+  </div>
+
+  <div class="player-buttons">
+    <button id="shuffleBtn" aria-label="셔플">⤨</button>
+    <button id="prevBtn" aria-label="이전 곡">Ⅱ◀</button>
+    <button class="play" id="playBtn" aria-label="재생">▶</button>
+    <button id="nextBtn" aria-label="다음 곡">▶Ⅱ</button>
+    <button id="repeatBtn" aria-label="반복">↻̸</button>
+  </div>
+
+  <div class="progress-row">
+    <span id="currentTime">0:00</span>
+    <input id="seek" type="range" min="0" max="1000" value="0">
+    <span id="duration">0:00</span>
+  </div>
+</footer>
+
+<div class="dialog-back" id="dialogBack">
+  <div class="dialog" id="dialog"></div>
+</div>
+<div class="toast" id="toast"></div>
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+(() => {
+  const DB_NAME='minimal_music_player';
+  const DB_VERSION=1;
+  const STORE='tracks';
+
+  const $=id=>document.getElementById(id);
+  const audio=$('audio');
+
+  let db;
+  let tracks=[];
+  let categories=['전체'];
+  let activeCategory='전체';
+  let currentId=null;
+  let shuffle=false;
+
+  // repeat: 0=반복 없음, 1=전체 반복, 2=한 곡 반복
+  let repeat=0;
+
+  let toastTimer;
+  let objectUrl=null;
+
+  const iconMusic='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
+
+  function openDB(){
+    return new Promise((resolve,reject)=>{
+      const req=indexedDB.open(DB_NAME,DB_VERSION);
+      req.onupgradeneeded=()=>{
+        if(!req.result.objectStoreNames.contains(STORE)){
+          req.result.createObjectStore(STORE,{keyPath:'id'});
+        }
+      };
+      req.onsuccess=()=>resolve(req.result);
+      req.onerror=()=>reject(req.error);
+    });
+  }
+
+  function dbAll(){
+    return new Promise((resolve,reject)=>{
+      const r=db.transaction(STORE).objectStore(STORE).getAll();
+      r.onsuccess=()=>resolve(r.result);
+      r.onerror=()=>reject(r.error);
+    });
+  }
+
+  function dbPut(item){
+    return new Promise((resolve,reject)=>{
+      const r=db.transaction(STORE,'readwrite').objectStore(STORE).put(item);
+      r.onsuccess=resolve;
+      r.onerror=()=>reject(r.error);
+    });
+  }
+
+  function dbDelete(id){
+    return new Promise((resolve,reject)=>{
+      const r=db.transaction(STORE,'readwrite').objectStore(STORE).delete(id);
+      r.onsuccess=resolve;
+      r.onerror=()=>reject(r.error);
+    });
+  }
+
+  function saveCats(){
+    localStorage.setItem('minimal_music_categories',JSON.stringify(categories));
+  }
+
+  function loadCats(){
+    try{
+      const c=JSON.parse(localStorage.getItem('minimal_music_categories')||'["전체"]');
+      categories=Array.isArray(c)?['전체',...c.filter(x=>x!=='전체')]:['전체'];
+    }catch{
+      categories=['전체'];
+    }
+  }
+
+  function showToast(msg){
+    const t=$('toast');
+    t.textContent=msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
+  }
+
+  function esc(s){
+    return String(s??'').replace(/[&<>"']/g,c=>({
+      '&':'&amp;',
+      '<':'&lt;',
+      '>':'&gt;',
+      '"':'&quot;',
+      "'":'&#39;'
+    }[c]));
+  }
+
+  function fmt(sec){
+    if(!Number.isFinite(sec))return '0:00';
+    const m=Math.floor(sec/60);
+    const s=Math.floor(sec%60);
+    return m+':'+String(s).padStart(2,'0');
+  }
+
+  function filtered(){
+    let arr=activeCategory==='전체'
+      ?tracks
+      :tracks.filter(t=>(t.categories||[]).includes(activeCategory));
+
+    const q=$('searchInput').value.trim().toLowerCase();
+
+    if(q){
+      arr=arr.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(q));
+    }
+
+    return arr.sort((a,b)=>(a.title||'').localeCompare(b.title||'','ko'));
+  }
+
+  function renderTabs(){
+    $('tabs').innerHTML=
+      categories.map(c=>`
+        <button class="tab ${c===activeCategory?'active':''}" data-cat="${esc(c)}">
+          ${esc(c)}
+        </button>
+      `).join('')+
+      `<button class="tab-add" id="addCategory" aria-label="목록 추가">＋</button>`;
+
+    $('tabs').querySelectorAll('[data-cat]').forEach(b=>{
+      b.addEventListener('click',()=>{
+        activeCategory=b.dataset.cat;
+        render();
+      });
+    });
+
+    $('addCategory').addEventListener('click',addCategory);
+    $('listLabel').textContent=activeCategory;
+  }
+
+  function renderList(){
+    const arr=filtered();
+    $('trackCount').textContent=arr.length+'곡';
+
+    if(!arr.length){
+      $('trackList').innerHTML=`
+        <div class="empty">
+          ${tracks.length?'이 목록에 담긴 음악이 없어요.':'음악 파일을 추가해 주세요.'}
+          <button id="emptyAdd">음악 추가</button>
+        </div>`;
+      $('emptyAdd').onclick=()=>$('fileInput').click();
+      return;
+    }
+
+    $('trackList').innerHTML=arr.map(t=>`
+      <article class="track ${t.id===currentId?'playing':''}">
+        <div class="cover">${iconMusic}</div>
+        <div class="track-main" data-play="${esc(t.id)}">
+          <div class="track-title">${esc(t.title)}</div>
+          <div class="track-sub">${esc(t.artist||'알 수 없는 아티스트')}</div>
+        </div>
+        <div class="track-actions">
+          <button class="small-btn" data-cats="${esc(t.id)}" aria-label="목록 분류">☷</button>
+          <button class="small-btn" data-more="${esc(t.id)}" aria-label="삭제">⋮</button>
+        </div>
+      </article>
+    `).join('');
+
+    $('trackList').querySelectorAll('[data-play]').forEach(el=>{
+      el.onclick=()=>playTrack(el.dataset.play);
+    });
+
+    $('trackList').querySelectorAll('[data-cats]').forEach(el=>{
+      el.onclick=()=>editTrackCategories(el.dataset.cats);
+    });
+
+    $('trackList').querySelectorAll('[data-more]').forEach(el=>{
+      el.onclick=()=>trackMenu(el.dataset.more);
+    });
+  }
+
+  function render(){
+    renderTabs();
+    renderList();
+    renderNow();
+  }
+
+  function renderNow(){
+    const t=tracks.find(x=>x.id===currentId);
+
+    $('nowTitle').textContent=t?t.title:'재생할 음악을 선택하세요';
+    $('nowArtist').textContent=t?(t.artist||'알 수 없는 아티스트'):'';
+    $('playBtn').textContent=audio.paused?'▶':'Ⅱ';
+
+    $('shuffleBtn').classList.toggle('on',shuffle);
+
+    $('repeatBtn').classList.toggle('on',repeat!==0);
+
+    if(repeat===0){
+      $('repeatBtn').textContent='↻̸';
+    }else if(repeat===1){
+      $('repeatBtn').textContent='↻';
+    }else{
+      $('repeatBtn').textContent='↻¹';
+    }
+  }
+
+  async function addFiles(files){
+    const list=[...files].filter(f=>
+      f.type.startsWith('audio/')||
+      /\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i.test(f.name)
+    );
+
+    if(!list.length){
+      showToast('음악 파일을 선택해 주세요.');
+      return;
+    }
+
+    let added=0;
+    let assigned=0;
+    let skipped=0;
+
+    for(const file of list){
+      // 같은 이름과 용량의 파일이 이미 있는지 확인
+      const existing=tracks.find(t=>
+        t.name===file.name &&
+        (t.size??t.blob?.size)===file.size
+      );
+
+      if(existing){
+        if(activeCategory!=='전체'){
+          existing.categories=existing.categories||[];
+
+          if(!existing.categories.includes(activeCategory)){
+            existing.categories.push(activeCategory);
+            await dbPut(existing);
+            assigned++;
+          }else{
+            skipped++;
+          }
+        }else{
+          skipped++;
+        }
+        continue;
+      }
+
+      const name=file.name.replace(/\.[^.]+$/,'');
+
+      const item={
+        id:crypto.randomUUID(),
+        title:name,
+        artist:'',
+        name:file.name,
+        size:file.size,
+        lastModified:file.lastModified,
+        type:file.type,
+        blob:file,
+        categories:activeCategory==='전체'?[]:[activeCategory],
+        added:Date.now()
+      };
+
+      await dbPut(item);
+      tracks.push(item);
+      added++;
+    }
+
+    render();
+
+    if(added&&assigned){
+      showToast(added+'곡 추가, 기존 곡 '+assigned+'곡 분류');
+    }else if(added){
+      showToast(added+'곡을 추가했어요.');
+    }else if(assigned){
+      showToast('기존 음악 '+assigned+'곡을 목록에 추가했어요.');
+    }else{
+      showToast('이미 등록된 음악이에요.');
+    }
+  }
+
+  async function playTrack(id){
+    const t=tracks.find(x=>x.id===id);
+    if(!t)return;
+
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+
+    objectUrl=URL.createObjectURL(t.blob);
+    audio.src=objectUrl;
+    currentId=id;
+
+    try{
+      await audio.play();
+    }catch(e){
+      showToast('이 파일을 재생할 수 없어요.');
+    }
+
+    render();
+  }
+
+  function currentQueue(){
+    const q=filtered();
+    return q.length?q:tracks;
+  }
+
+  function move(step){
+    const q=currentQueue();
+    if(!q.length)return;
+
+    let i=q.findIndex(t=>t.id===currentId);
+
+    if(shuffle&&step>0){
+      const candidates=q.filter(t=>t.id!==currentId);
+      if(candidates.length){
+        playTrack(candidates[Math.floor(Math.random()*candidates.length)].id);
+      }
+      return;
+    }
+
+    if(i<0){
+      i=step>0?0:q.length-1;
+    }else{
+      i+=step;
+    }
+
+    if(i>=q.length){
+      if(repeat===1)i=0;
+      else i=q.length-1;
+    }
+
+    if(i<0){
+      if(repeat===1)i=q.length-1;
+      else i=0;
+    }
+
+    if(q[i])playTrack(q[i].id);
+  }
+
+  function playNextAfterEnd(){
+    const q=currentQueue();
+    if(!q.length)return;
+
+    if(repeat===2){
+      audio.currentTime=0;
+      audio.play().catch(()=>{});
+      return;
+    }
+
+    if(shuffle){
+      const candidates=q.filter(t=>t.id!==currentId);
+
+      if(candidates.length){
+        playTrack(candidates[Math.floor(Math.random()*candidates.length)].id);
+      }else if(repeat===1){
+        audio.currentTime=0;
+        audio.play().catch(()=>{});
+      }
+      return;
+    }
+
+    const i=q.findIndex(t=>t.id===currentId);
+
+    if(i<q.length-1){
+      playTrack(q[i+1].id);
+      return;
+    }
+
+    if(repeat===1){
+      playTrack(q[0].id);
+    }
+    // 반복 없음이면 마지막 곡에서 정지
+  }
+
+  function addCategory(){
+    openDialog(`
+      <div class="dialog-title">목록 추가</div>
+      <input id="categoryName" type="text" maxlength="18" placeholder="목록 이름">
+      <div class="dialog-actions">
+        <button class="action" id="cancel">취소</button>
+        <button class="action primary" id="save">추가</button>
+      </div>
+    `);
+
+    $('cancel').onclick=closeDialog;
+
+    $('save').onclick=()=>{
+      const name=$('categoryName').value.trim();
+
+      if(!name)return showToast('목록 이름을 입력해 주세요.');
+      if(categories.includes(name))return showToast('이미 있는 목록이에요.');
+
+      categories.push(name);
+      saveCats();
+      activeCategory=name;
+      closeDialog();
+      render();
+    };
+
+    $('categoryName').focus();
+  }
+
+  function editTrackCategories(id){
+    const t=tracks.find(x=>x.id===id);
+    if(!t)return;
+
+    const selected=new Set(t.categories||[]);
+
+    openDialog(`
+      <div class="dialog-title">목록 분류</div>
+      ${
+        categories.filter(c=>c!=='전체').map(c=>`
+          <label class="checkrow">
+            <input type="checkbox" value="${esc(c)}" ${selected.has(c)?'checked':''}>
+            ${esc(c)}
+          </label>
+        `).join('')||'<div style="color:#999;font-size:13px">먼저 목록을 추가해 주세요.</div>'
+      }
+      <div class="dialog-actions">
+        <button class="action" id="cancel">취소</button>
+        <button class="action primary" id="save">저장</button>
+      </div>
+    `);
+
+    $('cancel').onclick=closeDialog;
+
+    $('save').onclick=async()=>{
+      t.categories=[
+        ...$('dialog').querySelectorAll('input[type=checkbox]:checked')
+      ].map(x=>x.value);
+
+      await dbPut(t);
+      closeDialog();
+      render();
+      showToast('분류를 저장했어요.');
+    };
+  }
+
+  function trackMenu(id){
+    const t=tracks.find(x=>x.id===id);
+    if(!t)return;
+
+    openDialog(`
+      <div class="dialog-title">${esc(t.title)}</div>
+      <button class="action" style="width:100%;margin:4px 0" id="classify">목록 분류</button>
+      <button class="action" style="width:100%;margin:4px 0" id="remove">음악 삭제</button>
+      <div class="dialog-actions">
+        <button class="action" id="cancel">닫기</button>
+      </div>
+    `);
+
+    $('cancel').onclick=closeDialog;
+    $('classify').onclick=()=>editTrackCategories(id);
+
+    $('remove').onclick=async()=>{
+      if(currentId===id){
+        audio.pause();
+        audio.removeAttribute('src');
+        currentId=null;
+
+        if(objectUrl)URL.revokeObjectURL(objectUrl);
+        objectUrl=null;
+      }
+
+      await dbDelete(id);
+      tracks=tracks.filter(x=>x.id!==id);
+
+      closeDialog();
+      render();
+      showToast('음악을 삭제했어요.');
+    };
+  }
+
+  function openDialog(html){
+    $('dialog').innerHTML=html;
+    $('dialogBack').classList.add('show');
+  }
+
+  function closeDialog(){
+    $('dialogBack').classList.remove('show');
+  }
+
+  // 목록 이름 변경
+  async function renameCategory(oldName){
+    const newName=$('renameInput').value.trim();
+
+    if(!newName)return showToast('새 목록 이름을 입력해 주세요.');
+    if(newName==='전체')return showToast('전체 목록 이름은 변경할 수 없어요.');
+    if(categories.includes(newName))return showToast('이미 있는 목록 이름이에요.');
+
+    const index=categories.indexOf(oldName);
+    if(index<1)return;
+
+    categories[index]=newName;
+
+    for(const t of tracks){
+      t.categories=(t.categories||[]).map(c=>c===oldName?newName:c);
+      await dbPut(t);
+    }
+
+    if(activeCategory===oldName)activeCategory=newName;
+
+    saveCats();
+    manageCategories();
+    render();
+    showToast('목록 이름을 변경했어요.');
+  }
+
+  // 목록 순서 변경
+  function moveCategory(name,direction){
+    const index=categories.indexOf(name);
+    const next=index+direction;
+
+    if(index<1||next<1||next>=categories.length)return;
+
+    [categories[index],categories[next]]=
+      [categories[next],categories[index]];
+
+    saveCats();
+    manageCategories();
+    renderTabs();
+  }
+
+  // 목록 삭제
+  async function confirmDeleteCategory(name){
+    openDialog(`
+      <div class="dialog-title">‘${esc(name)}’ 목록을 삭제할까요?</div>
+      <div style="font-size:13px;color:#888">
+        음악 파일은 삭제되지 않고 이 목록의 분류만 해제돼요.
+      </div>
+      <div class="dialog-actions">
+        <button class="action" id="cancel">취소</button>
+        <button class="action danger" id="remove">삭제</button>
+      </div>
+    `);
+
+    $('cancel').onclick=()=>manageCategories();
+
+    $('remove').onclick=async()=>{
+      categories=categories.filter(c=>c!==name);
+
+      for(const t of tracks){
+        t.categories=(t.categories||[]).filter(c=>c!==name);
+        await dbPut(t);
+      }
+
+      if(activeCategory===name)activeCategory='전체';
+
+      saveCats();
+      manageCategories();
+      render();
+      showToast('목록을 삭제했어요.');
+    };
+  }
+
+  // 목록 관리 화면
+  function manageCategories(){
+    openDialog(`
+      <div class="dialog-title">목록 관리</div>
+      <div style="font-size:12px;color:#999;margin-bottom:12px">
+        전체 목록은 변경할 수 없어요.
+      </div>
+      ${categories.map((name,i)=>`
+        <div class="category-row">
+          <span class="category-name">${esc(name)}</span>
+          ${
+            i===0
+            ? '<span style="font-size:12px;color:#aaa">고정</span>'
+            : `
+              <button data-up="${esc(name)}" ${i===1?'disabled':''}>↑</button>
+              <button data-down="${esc(name)}" ${i===categories.length-1?'disabled':''}>↓</button>
+              <button data-rename="${esc(name)}">이름</button>
+              <button data-delete="${esc(name)}">삭제</button>
+            `
+          }
+        </div>
+      `).join('')}
+      <div class="dialog-actions">
+        <button class="action primary" id="manageClose">닫기</button>
+      </div>
+    `);
+
+    $('manageClose').onclick=closeDialog;
+
+    $('dialog').querySelectorAll('[data-up]').forEach(b=>{
+      b.onclick=()=>moveCategory(b.dataset.up,-1);
+    });
+
+    $('dialog').querySelectorAll('[data-down]').forEach(b=>{
+      b.onclick=()=>moveCategory(b.dataset.down,1);
+    });
+
+    $('dialog').querySelectorAll('[data-rename]').forEach(b=>{
+      b.onclick=()=>{
+        const name=b.dataset.rename;
+
+        openDialog(`
+          <div class="dialog-title">목록 이름 변경</div>
+          <input id="renameInput" type="text" maxlength="18" value="${esc(name)}">
+          <div class="dialog-actions">
+            <button class="action" id="cancel">취소</button>
+            <button class="action primary" id="save">변경</button>
+          </div>
+        `);
+
+        $('cancel').onclick=()=>manageCategories();
+        $('save').onclick=()=>renameCategory(name);
+        $('renameInput').focus();
+      };
+    });
+
+    $('dialog').querySelectorAll('[data-delete]').forEach(b=>{
+      b.onclick=()=>confirmDeleteCategory(b.dataset.delete);
+    });
+  }
+
+  $('dialogBack').addEventListener('click',e=>{
+    if(e.target===$('dialogBack'))closeDialog();
+  });
+
+  $('manageCategories').onclick=manageCategories;
+
+  $('addMusic').onclick=()=>$('fileInput').click();
+
+  $('fileInput').onchange=e=>{
+    addFiles(e.target.files);
+    e.target.value='';
+  };
+
+  $('searchToggle').onclick=()=>{
+    $('searchWrap').classList.toggle('hidden');
+
+    if(!$('searchWrap').classList.contains('hidden')){
+      $('searchInput').focus();
+    }else{
+      $('searchInput').value='';
+      renderList();
+    }
+  };
+
+  $('searchInput').oninput=renderList;
+
+  $('playBtn').onclick=()=>{
+    if(!currentId){
+      const q=currentQueue();
+      if(q.length)playTrack(q[0].id);
+      return;
+    }
+
+    if(audio.paused){
+      audio.play().catch(()=>{});
+    }else{
+      audio.pause();
+    }
+
+    renderNow();
+  };
+
+  $('prevBtn').onclick=()=>{
+    if(audio.currentTime>3){
+      audio.currentTime=0;
+    }else{
+      move(-1);
+    }
+  };
+
+  $('nextBtn').onclick=()=>move(1);
+
+  $('shuffleBtn').onclick=()=>{
+    shuffle=!shuffle;
+    renderNow();
+    showToast(shuffle?'셔플 재생 켜짐':'셔플 재생 꺼짐');
+  };
+
+  // 반복 버튼: 반복 없음 → 전체 반복 → 한 곡 반복
+  $('repeatBtn').onclick=()=>{
+    repeat=(repeat+1)%3;
+    renderNow();
+
+    const messages=['반복 없음','전체 반복','한 곡 반복'];
+    showToast(messages[repeat]);
+  };
+
+  $('playerMore').onclick=()=>{
+    if(currentId){
+      editTrackCategories(currentId);
+    }else{
+      showToast('재생할 음악을 먼저 선택해 주세요.');
+    }
+  };
+
+  $('seek').oninput=e=>{
+    if(Number.isFinite(audio.duration)){
+      audio.currentTime=audio.duration*(+e.target.value/1000);
+    }
+  };
+
+  audio.ontimeupdate=()=>{
+    if(!audio.duration)return;
+
+    $('seek').value=Math.round(audio.currentTime/audio.duration*1000);
+    $('currentTime').textContent=fmt(audio.currentTime);
+    $('duration').textContent=fmt(audio.duration);
+  };
+
+  audio.onloadedmetadata=()=>{
+    $('duration').textContent=fmt(audio.duration);
+  };
+
+  audio.onplay=renderNow;
+  audio.onpause=renderNow;
+
+  // 곡이 끝났을 때 반복 모드에 따라 처리
+  audio.onended=()=>{
+    playNextAfterEnd();
+  };
+
+  // 초기 실행
+  (async()=>{
+    try{
+      db=await openDB();
+      loadCats();
+      tracks=await dbAll();
+      render();
+    }catch(e){
+      showToast('음악 저장 공간을 열 수 없어요.');
+      console.error(e);
+    }
+  })();
+
+})();
+</script>
+</body>
+</html>
