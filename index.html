@@ -574,6 +574,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
     openDialog(`
       <div class="dialog-title">${esc(t.title)}</div>
+      <button class="action" style="width:100%;margin:4px 0" id="renameTrack">곡 이름 변경</button>
       <button class="action" style="width:100%;margin:4px 0" id="classify">목록 분류</button>
       <button class="action" style="width:100%;margin:4px 0" id="remove">음악 삭제</button>
       <div class="dialog-actions">
@@ -583,6 +584,22 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
     $('cancel').onclick=closeDialog;
     $('classify').onclick=()=>editTrackCategories(id);
+
+            if(!newTitle){
+          showToast('곡 이름을 입력해 주세요.');
+          return;
+        }
+
+        t.title=newTitle;
+        await dbPut(t);
+
+        closeDialog();
+        render();
+        showToast('곡 이름을 변경했어요.');
+      };
+
+      $('trackRenameInput').focus();
+    };
 
     $('remove').onclick=async()=>{
       if(currentId===id){
