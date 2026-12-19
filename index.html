@@ -738,7 +738,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
           <span class="category-name">${esc(name)}</span>
           ${
             i===0
-            ? '<button data-rename="${esc(name)}">이름</button><span style="font-size:12px;color:#aaa">고정</span>'
+            ? `<button data-rename="${esc(name)}">이름</button><span style="font-size:12px;color:#aaa">고정</span>`
             : `
               <button data-up="${esc(name)}" ${i===1?'disabled':''}>↑</button>
               <button data-down="${esc(name)}" ${i===categories.length-1?'disabled':''}>↓</button>
