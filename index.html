@@ -17,6 +17,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #777;outline-offset:2
 .top{position:sticky;top:0;z-index:5;background:#fff;padding:16px 18px 0;border-bottom:1px solid var(--line)}
 .toolbar{height:42px;display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .icon-btn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:22px;color:#333}
+.manage-text-btn{height:40px;padding:0 10px;font-size:14px;color:#333;white-space:nowrap}
 .icon-btn:active,.small-btn:active{background:var(--soft)}
 .search-wrap{padding:5px 0 13px}
 .search{width:100%;height:42px;border:0;border-radius:10px;background:#f5f5f5;padding:0 14px;font-size:14px;outline:none}
@@ -83,7 +84,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 <div class="app">
   <header class="top">
     <div class="toolbar">
-      <button class="icon-btn" id="manageCategories" aria-label="목록 관리">☷</button>
+      <button class="manage-text-btn" id="manageCategories">목록 관리</button>
       <button class="icon-btn" id="searchToggle" aria-label="검색">⌕</button>
       <button class="icon-btn" id="addMusic" aria-label="음악 추가">＋</button>
       <input id="fileInput" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.wav,.ogg,.opus" multiple class="hidden">
@@ -96,7 +97,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
   <main class="content">
     <div class="list-head">
-      <span id="listLabel">전체</span>
+      <span id="listLabel">플레이리스트를 만들어 주세요</span>
       <span class="count" id="trackCount">0곡</span>
     </div>
     <section id="trackList"></section>
@@ -151,8 +152,8 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
   let db;
   let tracks=[];
-  let categories=['전체'];
-  let activeCategory='전체';
+  let categories=[];
+  let activeCategory='';
   let currentId=null;
   let shuffle=false;
   let repeat=0;
@@ -204,16 +205,15 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
   function loadCats(){
     try{
-      const c=JSON.parse(localStorage.getItem('minimal_music_categories')||'["전체"]');
-      categories=Array.isArray(c)&&c.length
-        ?[...new Set(c.filter(x=>typeof x==='string'&&x.trim()))]
-        :['전체'];
+      const c=JSON.parse(localStorage.getItem('minimal_music_categories')||'[]');
+      categories=Array.isArray(c)
+        ?[...new Set(c.filter(x=>typeof x==='string'&&x.trim()&&x!=='전체'))]
+        :[];
     }catch{
-      categories=['전체'];
+      categories=[];
     }
 
-    if(!categories.length)categories=['전체'];
-    if(!categories.includes(activeCategory))activeCategory=categories[0];
+    activeCategory=categories[0]||'';
   }
 
   function showToast(msg){
@@ -242,9 +242,9 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   }
 
   function filtered(){
-    let arr=activeCategory===categories[0]
-      ?tracks
-      :tracks.filter(t=>(t.categories||[]).includes(activeCategory));
+    let arr=activeCategory
+      ?tracks.filter(t=>(t.categories||[]).includes(activeCategory))
+      :[];
 
     const q=$('searchInput').value.trim().toLowerCase();
 
@@ -272,17 +272,28 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     });
 
     $('addCategory').addEventListener('click',addCategory);
-    $('listLabel').textContent=activeCategory;
+    $('listLabel').textContent=activeCategory||'플레이리스트를 만들어 주세요';
   }
 
   function renderList(){
     const arr=filtered();
     $('trackCount').textContent=arr.length+'곡';
 
+    if(!activeCategory){
+      $('trackList').innerHTML=`
+        <div class="empty">
+          아직 플레이리스트가 없어요.<br>
+          ＋ 버튼을 눌러 첫 번째 플레이리스트를 만들어 주세요.
+          <button id="emptyAddCategory">플레이리스트 만들기</button>
+        </div>`;
+      $('emptyAddCategory').onclick=addCategory;
+      return;
+    }
+
     if(!arr.length){
       $('trackList').innerHTML=`
         <div class="empty">
-          ${tracks.length?'이 목록에 담긴 음악이 없어요.':'음악 파일을 추가해 주세요.'}
+          이 플레이리스트에 담긴 음악이 없어요.
           <button id="emptyAdd">음악 추가</button>
         </div>`;
       $('emptyAdd').onclick=()=>$('fileInput').click();
@@ -342,6 +353,11 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   }
 
   async function addFiles(files){
+    if(!activeCategory){
+      showToast('먼저 플레이리스트를 만들어 주세요.');
+      return;
+    }
+
     const list=[...files].filter(f=>
       f.type.startsWith('audio/')||
       /\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i.test(f.name)
@@ -354,7 +370,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
     let added=0;
     let assigned=0;
-    let skipped=0;
 
     for(const file of list){
       const existing=tracks.find(t=>
@@ -363,18 +378,12 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
       );
 
       if(existing){
-        if(activeCategory!==categories[0]){
-          existing.categories=existing.categories||[];
+        existing.categories=existing.categories||[];
 
-          if(!existing.categories.includes(activeCategory)){
-            existing.categories.push(activeCategory);
-            await dbPut(existing);
-            assigned++;
-          }else{
-            skipped++;
-          }
-        }else{
-          skipped++;
+        if(!existing.categories.includes(activeCategory)){
+          existing.categories.push(activeCategory);
+          await dbPut(existing);
+          assigned++;
         }
         continue;
       }
@@ -390,7 +399,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
         lastModified:file.lastModified,
         type:file.type,
         blob:file,
-        categories:activeCategory===categories[0]?[]:[activeCategory],
+        categories:[activeCategory],
         added:Date.now()
       };
 
@@ -408,7 +417,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     }else if(assigned){
       showToast('기존 음악 '+assigned+'곡을 목록에 추가했어요.');
     }else{
-      showToast('이미 등록된 음악이에요.');
+      showToast('이미 이 플레이리스트에 있는 음악이에요.');
     }
   }
 
@@ -433,7 +442,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
   function currentQueue(){
     const q=filtered();
-    return q.length?q:tracks;
+    return q.length?q:tracks.filter(t=>(t.categories||[]).length>0);
   }
 
   function move(step){
@@ -505,8 +514,8 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
   function addCategory(){
     openDialog(`
-      <div class="dialog-title">목록 추가</div>
-      <input id="categoryName" type="text" maxlength="18" placeholder="목록 이름">
+      <div class="dialog-title">플레이리스트 추가</div>
+      <input id="categoryName" type="text" maxlength="18" placeholder="플레이리스트 이름">
       <div class="dialog-actions">
         <button class="action" id="cancel">취소</button>
         <button class="action primary" id="save">추가</button>
@@ -518,8 +527,9 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     $('save').onclick=()=>{
       const name=$('categoryName').value.trim();
 
-      if(!name)return showToast('목록 이름을 입력해 주세요.');
-      if(categories.includes(name))return showToast('이미 있는 목록이에요.');
+      if(!name)return showToast('플레이리스트 이름을 입력해 주세요.');
+      if(name==='전체')return showToast('다른 이름을 입력해 주세요.');
+      if(categories.includes(name))return showToast('이미 있는 플레이리스트예요.');
 
       categories.push(name);
       saveCats();
@@ -540,12 +550,12 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     openDialog(`
       <div class="dialog-title">목록 분류</div>
       ${
-        categories.filter((c,i)=>i!==0).map(c=>`
+        categories.map(c=>`
           <label class="checkrow">
             <input type="checkbox" value="${esc(c)}" ${selected.has(c)?'checked':''}>
             ${esc(c)}
           </label>
-        `).join('')||'<div style="color:#999;font-size:13px">먼저 목록을 추가해 주세요.</div>'
+        `).join('')||'<div style="color:#999;font-size:13px">먼저 플레이리스트를 추가해 주세요.</div>'
       }
       <div class="dialog-actions">
         <button class="action" id="cancel">취소</button>
@@ -567,7 +577,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     };
   }
 
-  // 곡 이름 변경 및 음악 메뉴
   function trackMenu(id){
     const t=tracks.find(x=>x.id===id);
     if(!t)return;
@@ -644,31 +653,28 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     $('dialogBack').classList.remove('show');
   }
 
-  // 목록 이름 변경
   async function renameCategory(oldName){
     const newName=$('renameInput').value.trim();
 
-    if(!newName)return showToast('새 목록 이름을 입력해 주세요.');
+    if(!newName)return showToast('새 플레이리스트 이름을 입력해 주세요.');
+
+    if(newName==='전체')return showToast('다른 이름을 입력해 주세요.');
 
     if(newName===oldName){
       manageCategories();
       return;
     }
 
-    if(categories.includes(newName))return showToast('이미 있는 목록 이름이에요.');
+    if(categories.includes(newName))return showToast('이미 있는 플레이리스트 이름이에요.');
 
     const index=categories.indexOf(oldName);
     if(index<0)return;
 
     categories[index]=newName;
 
-    // 첫 번째 탭은 전체 음악 표시 기능이므로
-    // 곡별 분류 정보는 변경하지 않음
-    if(index!==0){
-      for(const t of tracks){
-        t.categories=(t.categories||[]).map(c=>c===oldName?newName:c);
-        await dbPut(t);
-      }
+    for(const t of tracks){
+      t.categories=(t.categories||[]).map(c=>c===oldName?newName:c);
+      await dbPut(t);
     }
 
     if(activeCategory===oldName)activeCategory=newName;
@@ -676,15 +682,14 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     saveCats();
     manageCategories();
     render();
-    showToast('목록 이름을 변경했어요.');
+    showToast('플레이리스트 이름을 변경했어요.');
   }
 
-  // 목록 순서 변경
   function moveCategory(name,direction){
     const index=categories.indexOf(name);
     const next=index+direction;
 
-    if(index<1||next<1||next>=categories.length)return;
+    if(index<0||next<0||next>=categories.length)return;
 
     [categories[index],categories[next]]=
       [categories[next],categories[index]];
@@ -694,12 +699,11 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     renderTabs();
   }
 
-  // 목록 삭제
   async function confirmDeleteCategory(name){
     openDialog(`
-      <div class="dialog-title">‘${esc(name)}’ 목록을 삭제할까요?</div>
+      <div class="dialog-title">‘${esc(name)}’ 플레이리스트를 삭제할까요?</div>
       <div style="font-size:13px;color:#888">
-        음악 파일은 삭제되지 않고 이 목록의 분류만 해제돼요.
+        음악 파일은 삭제되지 않고 이 플레이리스트의 분류만 해제돼요.
       </div>
       <div class="dialog-actions">
         <button class="action" id="cancel">취소</button>
@@ -717,37 +721,34 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
         await dbPut(t);
       }
 
-      if(activeCategory===name)activeCategory=categories[0];
+      if(activeCategory===name){
+        activeCategory=categories[0]||'';
+      }
 
       saveCats();
       manageCategories();
       render();
-      showToast('목록을 삭제했어요.');
+      showToast('플레이리스트를 삭제했어요.');
     };
   }
 
-  // 목록 관리 화면
   function manageCategories(){
     openDialog(`
       <div class="dialog-title">목록 관리</div>
       <div style="font-size:12px;color:#999;margin-bottom:12px">
-        첫 번째 탭은 전체 음악을 표시하며 위치는 고정돼요.
+        플레이리스트의 이름 변경, 순서 변경, 삭제를 할 수 있어요.
       </div>
-      ${categories.map((name,i)=>`
-        <div class="category-row">
-          <span class="category-name">${esc(name)}</span>
-          ${
-            i===0
-            ? `<button data-rename="${esc(name)}">이름</button><span style="font-size:12px;color:#aaa">고정</span>`
-            : `
-              <button data-up="${esc(name)}" ${i===1?'disabled':''}>↑</button>
-              <button data-down="${esc(name)}" ${i===categories.length-1?'disabled':''}>↓</button>
-              <button data-rename="${esc(name)}">이름</button>
-              <button data-delete="${esc(name)}">삭제</button>
-            `
-          }
-        </div>
-      `).join('')}
+      ${
+        categories.map((name,i)=>`
+          <div class="category-row">
+            <span class="category-name">${esc(name)}</span>
+            <button data-up="${esc(name)}" ${i===0?'disabled':''}>↑</button>
+            <button data-down="${esc(name)}" ${i===categories.length-1?'disabled':''}>↓</button>
+            <button data-rename="${esc(name)}">이름</button>
+            <button data-delete="${esc(name)}">삭제</button>
+          </div>
+        `).join('')||'<div style="font-size:13px;color:#999">아직 만든 플레이리스트가 없어요.</div>'
+      }
       <div class="dialog-actions">
         <button class="action primary" id="manageClose">닫기</button>
       </div>
@@ -768,7 +769,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
         const name=b.dataset.rename;
 
         openDialog(`
-          <div class="dialog-title">목록 이름 변경</div>
+          <div class="dialog-title">플레이리스트 이름 변경</div>
           <input id="renameInput" type="text" maxlength="18" value="${esc(name)}">
           <div class="dialog-actions">
             <button class="action" id="cancel">취소</button>
@@ -793,7 +794,13 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
 
   $('manageCategories').onclick=manageCategories;
 
-  $('addMusic').onclick=()=>$('fileInput').click();
+  $('addMusic').onclick=()=>{
+    if(!activeCategory){
+      showToast('먼저 플레이리스트를 만들어 주세요.');
+      return;
+    }
+    $('fileInput').click();
+  };
 
   $('fileInput').onchange=e=>{
     addFiles(e.target.files);
@@ -845,7 +852,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     showToast(shuffle?'셔플 재생 켜짐':'셔플 재생 꺼짐');
   };
 
-  // 반복 버튼: 반복 없음 → 전체 반복 → 한 곡 반복
   $('repeatBtn').onclick=()=>{
     repeat=(repeat+1)%3;
     renderNow();
@@ -887,7 +893,6 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
     playNextAfterEnd();
   };
 
-  // 초기 실행
   (async()=>{
     try{
       db=await openDB();
