@@ -165,7 +165,7 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   let activeCategory='';
   let currentId=null;
   let shuffle=false;
-  let repeat=0;
+  let repeat=1;
   let toastTimer;
   let objectUrl=null;
 
@@ -862,12 +862,11 @@ input[type=range]::-moz-range-thumb{width:10px;height:10px;border:0;border-radiu
   };
 
   $('repeatBtn').onclick=()=>{
-    repeat=(repeat+1)%3;
-    renderNow();
+  repeat=repeat===1?2:1;
+  renderNow();
 
-    const messages=['전체 반복','한 곡 반복'];
-    showToast(messages[repeat]);
-  };
+  showToast(repeat===1?'전체 반복':'한 곡 반복');
+};
 
   $('playerMore').onclick=()=>{
     if(currentId){
